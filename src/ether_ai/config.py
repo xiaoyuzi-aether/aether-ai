@@ -1,12 +1,15 @@
 """运行时配置加载 — 从 YAML 读取 LLM/ curiosity/ 策略等配置。"""
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Any
 
 import yaml
 
 from ether_ai.llm.backends import BaseLLMBackend, create_backend
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_CONFIG_PATHS = [
     Path("configs/llm.yaml"),
@@ -44,7 +47,6 @@ def build_llm_backend(config: dict[str, Any] | None = None) -> BaseLLMBackend:
         backend = create_backend(name)
 
     if name != "echo" and not backend.is_available():
-        from rich import print as rprint
-        rprint(f"[yellow]⚠ 后端 {name} 不可用，回退到 echo。[/yellow]")
+        logger.warning("后端 %s 不可用，回退到 echo。", name)
         return create_backend("echo")
     return backend

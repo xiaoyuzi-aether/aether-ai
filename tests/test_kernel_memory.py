@@ -3,10 +3,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import yaml
+
 from ether_ai.agent.kernel import AgentKernel, ToolCall
 from ether_ai.agent.tools_real import FileReadTool, FileWriteTool, PythonExecTool
+from ether_ai.governance import GovernanceMiddleware
 from ether_ai.memory.vector_memory import LocalVectorMemory
-from ether_ai.safety.policy_dsl import PolicyDSL, PolicyRule
 
 
 # ── kernel ────────────────────────────────────────────────
@@ -26,27 +28,42 @@ def test_kernel_finish_early():
     assert report["steps_used"] <= 3
 
 
-def test_kernel_policy_blocks():
-    dsl = PolicyDSL([
-        PolicyRule(name="x", action_pattern="self_replicate", effect="block", reason="no"),
+def _gov(tmp_path: Path, rules: list[dict]) -> GovernanceMiddleware:
+    p = tmp_path / "policy.yaml"
+    p.write_text(yaml.dump({"rules": rules}, allow_unicode=True), encoding="utf-8")
+    return GovernanceMiddleware(
+        policy_path=str(p),
+        audit_db=str(tmp_path / "audit.db"),
+        settlement_db=str(tmp_path / "settlement.db"),
+    )
+
+
+def test_kernel_governance_blocks(tmp_path):
+    """方案 A：策略统一到 PolicyEngine 后，kernel 经 governance 拦截危险操作。"""
+    gov = _gov(tmp_path, [
+        {"id": "block-system-write", "tool": "file_write", "effect": "deny",
+         "condition": {"path": {"startsWith": "/etc/"}}, "reason": "禁写系统目录"},
     ])
-    k = AgentKernel(max_steps=3, policy=dsl)
-    obs = k._execute(ToolCall("self_replicate", {}))
-    assert "BLOCKED" in obs.content
+    k = AgentKernel(max_steps=3, governance=gov)
+    obs = k._execute(ToolCall("file_write", {"path": "/etc/passwd", "content": "x"}))
+    assert "GOVERNANCE_DENY" in obs.content
 
 
-def test_kernel_approver_rejects():
+def test_kernel_governance_approver_rejects(tmp_path):
     calls = []
+
     def always_reject(tc):
         calls.append(tc.tool_name)
         return False
-    dsl = PolicyDSL([
-        PolicyRule(name="w", action_pattern="file_write", effect="require_approval", reason="x"),
+
+    gov = _gov(tmp_path, [
+        {"id": "data-export", "tool": "data_export", "effect": "require_approval",
+         "approver": "human", "reason": "导出需审批"},
     ])
-    k = AgentKernel(max_steps=3, policy=dsl, approver=always_reject)
-    obs = k._execute(ToolCall("file_write", {"path": "x.txt", "content": "y"}))
-    assert "REJECTED" in obs.content
-    assert calls == ["file_write"]
+    k = AgentKernel(max_steps=3, governance=gov, approver=always_reject)
+    obs = k._execute(ToolCall("data_export", {}))
+    assert "GOVERNANCE_REQUIRE_APPROVAL" in obs.content
+    assert calls == ["data_export"]
 
 
 # ── 真实工具 ──────────────────────────────────────────────

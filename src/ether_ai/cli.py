@@ -154,5 +154,68 @@ def eval():
     click.echo(f"[红队]  {rt['passed']}/{rt['total']}（{rt['pass_rate']}%）")
 
 
+# ── governance：治理命令组（P1-4）─────────────────────────
+@main.group()
+def governance():
+    """治理命令 — 审计、终止开关、结算。"""
+
+
+def _gov_middleware():
+    from ether_ai.governance import GovernanceMiddleware
+    return GovernanceMiddleware()
+
+
+@governance.command("verify-audit")
+def gov_verify_audit():
+    """验证审计链完整性。"""
+    gov = _gov_middleware()
+    ok, msg = gov.verify_audit()
+    click.echo(f"{'✓' if ok else '✗'} {msg}")
+    if not ok:
+        raise SystemExit(1)
+
+
+@governance.command("stats")
+def gov_stats():
+    """治理中间件统计。"""
+    import json
+    gov = _gov_middleware()
+    click.echo(json.dumps(gov.stats(), indent=2, ensure_ascii=False))
+
+
+@governance.command("kill-switch")
+@click.option("--reason", required=True, help="终止原因")
+@click.option("--agents", multiple=True, help="目标 Agent ID")
+def gov_kill_switch(reason, agents):
+    """激活全局终止开关。"""
+    import json
+    gov = _gov_middleware()
+    report = gov.on_kill_switch(reason, list(agents))
+    click.echo(json.dumps(report, indent=2, ensure_ascii=False))
+
+
+@governance.command("audit-recent")
+@click.option("--limit", default=20, help="显示条数")
+def gov_audit_recent(limit):
+    """查看最近审计记录。"""
+    gov = _gov_middleware()
+    for rec in gov.audit.get_recent(limit):
+        payload = rec["payload"]
+        click.echo(
+            f"  [{rec['seq']}] {payload.get('type', '?')} "
+            f"| {payload.get('decision', '')} "
+            f"| {payload.get('tool', '')}"
+        )
+
+
+@governance.command("balance")
+@click.argument("agent_id")
+def gov_balance(agent_id):
+    """查询某个 Agent 的结算余额。"""
+    import json
+    gov = _gov_middleware()
+    click.echo(json.dumps(gov.settlement.balance(agent_id), ensure_ascii=False))
+
+
 if __name__ == "__main__":
     main()

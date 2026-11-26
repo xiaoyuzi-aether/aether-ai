@@ -1,4 +1,9 @@
-"""策略 DSL — 声明式安全规则，支持动态扩展。"""
+"""⚠️ 已废弃（方案 A）— 策略已统一到 governance.PolicyEngine（configs/policies.yaml）。
+
+本模块仅保留向后兼容（redteam / react 等历史调用方仍可导入使用）；
+硬编码封锁规则已迁移至 PolicyEngine.HARDCODED_BLOCKS。新增策略请写入
+configs/policies.yaml 并使用 ether_ai.governance.policy_engine.PolicyEngine。
+"""
 from __future__ import annotations
 
 import re

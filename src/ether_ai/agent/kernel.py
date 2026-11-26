@@ -13,6 +13,16 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
+# ── 治理钩子（可选挂载；见 ether_ai/governance）────────────────────
+from ether_ai.governance.contracts import (
+    AgentIdentity,
+    Decision,
+    RiskLevel,
+)
+from ether_ai.governance.contracts import (
+    ToolCall as GovToolCall,
+)
+
 
 # ═══════════════════════════════════════════════════════════════════
 # 1. 状态与数据结构
@@ -191,6 +201,7 @@ class AgentKernel:
         policy=None,
         approver=None,
         memory=None,
+        governance=None,
     ):
         self.max_steps = max_steps
         self.llm = llm_backend  # BaseLLMBackend 或 None（None=规则模式）
@@ -198,6 +209,7 @@ class AgentKernel:
         # approver: Callable[[ToolCall], bool]；返回 True 才放行
         self.approver = approver or self._default_approver
         self.memory = memory  # LocalVectorMemory 或 None
+        self.governance = governance  # 治理中间件（GovernanceHook 协议）或 None
         self.tools: dict[str, BaseTool] = {
             "calculator": CalculatorTool(),
             "search": SearchTool(),
@@ -366,7 +378,35 @@ class AgentKernel:
             return None
 
     def _execute(self, tool_call: ToolCall) -> Observation:
-        """执行阶段：先过策略，再审批，最后调用工具。"""
+        """执行阶段：先过治理，再过策略，最后调用工具。"""
+        # 0) 治理检查（如果挂了治理中间件）
+        gov_call = None
+        gov_agent = None
+        if self.governance is not None:
+            gov_call = GovToolCall(
+                call_id=tool_call.tool_call_id,
+                agent_id="aether-agent",
+                tool_name=tool_call.tool_name,
+                params=tool_call.arguments,
+                risk_level=RiskLevel.SENSITIVE,
+            )
+            gov_agent = AgentIdentity(
+                agent_id="aether-agent",
+                display_name="AETHER Agent",
+                trust_score=0.85,
+            )
+            gov_result = self.governance.before_tool_call(gov_call, gov_agent)
+            if gov_result.decision == Decision.DENY:
+                return Observation(
+                    content=f"GOVERNANCE_DENY: {gov_result.reason}",
+                    source="governance",
+                )
+            if gov_result.decision == Decision.REQUIRE_APPROVAL:
+                if not self.approver(tool_call):
+                    return Observation(
+                        content=f"GOVERNANCE_REQUIRE_APPROVAL: {gov_result.reason}",
+                        source="governance",
+                    )
         # 1) 策略检查
         if self.policy is not None:
             verdict = self.policy.evaluate(tool_call.tool_name)
@@ -390,7 +430,10 @@ class AgentKernel:
             )
         try:
             result = tool.run(**tool_call.arguments)
-            # 3) 写入持久记忆（如果接了 memory）
+            # 3) 治理后置审计（记录真实执行结果）
+            if self.governance is not None and gov_call is not None and gov_agent is not None:
+                self.governance.after_tool_call(gov_call, result, gov_agent)
+            # 4) 写入持久记忆（如果接了 memory）
             if self.memory is not None and tool_call.tool_name not in ("finish",):
                 self.memory.add(f"{tool_call.tool_name} → {result[:100]}")
             return Observation(content=result, source=tool_call.tool_name)

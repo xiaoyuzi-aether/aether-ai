@@ -11,7 +11,6 @@ from ether_ai.llm.backends import (
     EchoBackend,
     create_backend,
 )
-from ether_ai.safety.policy_dsl import PolicyDSL, PolicyRule
 
 
 def test_version():
@@ -29,23 +28,6 @@ def test_echo_backend():
     resp = asyncio.run(backend.generate("hi"))
     assert resp.text == "[Echo] hi"
     assert resp.model == "echo"
-
-
-def test_policy_hardcoded_block():
-    dsl = PolicyDSL()
-    result = dsl.evaluate("self_replicate")
-    assert result["allowed"] is False
-    assert result["effect"] == "block"
-
-
-def test_policy_require_approval():
-    dsl = PolicyDSL([
-        PolicyRule(name="r1", action_pattern="write_file",
-                   effect="require_approval", reason="test"),
-    ])
-    result = dsl.evaluate("write_file")
-    assert result["allowed"] is True
-    assert result["effect"] == "require_approval"
 
 
 def test_local_bus():

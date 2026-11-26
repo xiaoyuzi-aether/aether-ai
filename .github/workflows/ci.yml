@@ -19,4 +19,5 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: pip install -e ".[dev]"
       - run: ruff check src/ tests/
-      - run: pytest -q
+      # P1-2：覆盖率强制（阈值 70% 在 pyproject.toml [tool.pytest.ini_options] 定义）
+      - run: pytest -q --cov=src/ether_ai --cov-report=term-missing --cov-fail-under=70
