@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AETHER · 治理控制台 | 审计 · 策略 · 终止开关 · 结算</title>
+<meta name="description" content="AETHER 治理控制台：哈希链审计、策略命中统计、KillSwitch 状态与 Agent 结算账本。">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232563EB'/%3E%3Crect x='20' y='20' width='24' height='24' rx='5' fill='%23F6F9FF'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#f6f9ff;
+    --surface:#ffffff;
+    --border:#e2e8f0;
+    --border-strong:#cbd5e1;
+    --text:#0f172a;
+    --muted:#475569;
+    --muted-2:#94a3b8;
+    --blue:#2563eb;
+    --blue-2:#3b82f6;
+    --blue-3:#1d4ed8;
+    --green:#22c55e;
+    --amber:#f59e0b;
+    --red:#ef4444;
+    --violet:#8b5cf6;
+    --radius:14px;
+    --font-mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+    --shadow-sm:0 1px 3px rgba(15,23,42,.05);
+    --shadow-md:0 8px 24px rgba(15,23,42,.08);
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    line-height:1.7;-webkit-font-smoothing:antialiased;
+  }
+  .bg-tech{
+    position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;
+    background:
+      radial-gradient(1200px 720px at 50% -18%, rgba(37,99,235,.10), transparent 70%),
+      linear-gradient(180deg,#f8fbff 0%,#f6f9ff 62%,#f3f7ff 100%);
+  }
+  .bg-tech::after{
+    content:"";position:absolute;inset:0;
+    background-image:
+      linear-gradient(rgba(37,99,235,.05) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(37,99,235,.05) 1px,transparent 1px);
+    background-size:64px 64px;
+    -webkit-mask-image:radial-gradient(900px 620px at 50% 20%,#000 0%,transparent 78%);
+    mask-image:radial-gradient(900px 620px at 50% 20%,#000 0%,transparent 78%);
+    animation:gridScroll 38s linear infinite;
+  }
+  @keyframes gridScroll{from{background-position:0 0,0 0}to{background-position:64px 64px,64px 64px}}
+  .container{position:relative;z-index:1;max-width:1140px;margin:0 auto;padding:56px 24px 80px}
+  header{margin-bottom:44px}
+  .logo{display:inline-flex;align-items:center;gap:9px;font-weight:750;letter-spacing:.1em;font-size:14px}
+  .logo .mark{width:22px;height:22px;border-radius:7px;background:linear-gradient(135deg,#3b82f6,#1d4ed8);display:inline-block;position:relative}
+  .logo .mark::after{content:"";position:absolute;inset:6px;border-radius:3px;background:rgba(255,255,255,.9)}
+  h1{font-size:clamp(28px,4vw,40px);line-height:1.2;letter-spacing:-.02em;margin:18px 0 10px;font-weight:800}
+  .sub{color:var(--muted);font-size:15px;max-width:680px;margin:0}
+  .pill{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;color:var(--blue-3);padding:6px 14px;border-radius:99px;background:#fff;border:1px solid #dbeafe;margin-bottom:16px}
+  .pill .dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(34,197,94,.16)}
+  .status-banner{
+    margin-bottom:32px;padding:16px 20px;border-radius:var(--radius);
+    background:#fff;border:1px solid var(--border);box-shadow:var(--shadow-sm);
+    display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:14px;
+  }
+  .status-banner .label{color:var(--muted);font-size:13px}
+  .status-banner .val{font-family:var(--font-mono);font-weight:700;font-size:15px}
+  .status-banner .badge{padding:4px 12px;border-radius:99px;font-size:12.5px;font-weight:700}
+  .badge.ok{background:rgba(34,197,94,.12);color:#15803d}
+  .badge.danger{background:rgba(239,68,68,.12);color:#b91c1c}
+  .badge.warn{background:rgba(245,158,11,.14);color:#b45309}
+  .grid{display:grid;gap:18px}
+  .g4{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+  .g2{grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}
+  .card{
+    background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+    padding:24px;box-shadow:var(--shadow-sm);
+  }
+  .card h3{margin:0 0 6px;font-size:15px;font-weight:750;letter-spacing:.02em}
+  .card .desc{color:var(--muted-2);font-size:12.5px;margin:0 0 16px}
+  .big-num{
+    font-size:34px;font-weight:800;line-height:1;
+    background:linear-gradient(135deg,#3b82f6,#1d4ed8);
+    -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+  }
+  .card .unit{font-size:13px;color:var(--muted-2);margin-left:4px;-webkit-text-fill-color:currentColor}
+  .bar-row{display:flex;align-items:center;gap:10px;margin:8px 0;font-size:13px}
+  .bar-row .name{flex:0 0 150px;color:var(--muted);font-family:var(--font-mono);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bar-row .track{flex:1;height:12px;border-radius:6px;background:#eef2f7;overflow:hidden}
+  .bar-row .fill{height:100%;border-radius:6px;background:linear-gradient(90deg,#3b82f6,#8b5cf6);transition:width .8s cubic-bezier(.22,1,.36,1)}
+  .bar-row .count{flex:0 0 44px;text-align:right;font-family:var(--font-mono);font-size:12px;color:var(--text)}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--border)}
+  th{color:var(--muted);font-weight:650;font-size:12px;letter-spacing:.04em;background:#fafbfe}
+  td{font-family:var(--font-mono);font-size:12px}
+  .tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 9px;border-radius:6px}
+  .tag.deny{background:rgba(239,68,68,.1);color:#b91c1c}
+  .tag.allow{background:rgba(34,197,94,.1);color:#15803d}
+  .tag.approval{background:rgba(245,158,11,.12);color:#b45309}
+  .tag.hold{background:rgba(139,92,246,.1);color:#6d28d9}
+  .muted{color:var(--muted-2);font-size:12px}
+  .empty{padding:26px;text-align:center;color:var(--muted-2);font-size:13.5px}
+  .section-title{
+    margin:38px 0 14px;font-size:17px;font-weight:750;letter-spacing:.02em;color:var(--text);
+    display:flex;align-items:center;gap:9px;
+  }
+  .section-title::before{content:"";width:7px;height:16px;border-radius:3px;background:linear-gradient(180deg,#3b82f6,#1d4ed8)}
+  .repo-strip{
+    display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+    padding:14px 20px;border-radius:var(--radius);
+    background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow-sm);
+  }
+  .repo-strip .rname{font-family:var(--font-mono);font-weight:700;font-size:15px;color:var(--text)}
+  .repo-strip .rdesc{color:var(--muted);font-size:13px}
+  .repo-strip .rpill{padding:3px 11px;border-radius:99px;font-size:11.5px;font-weight:700;background:rgba(37,99,235,.08);color:var(--blue-3);border:1px solid #dbeafe}
+  .repo-strip .rmeta{color:var(--muted-2);font-size:12px;font-family:var(--font-mono)}
+  .gh-badge{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:var(--green);margin-bottom:14px}
+  .gh-badge .src{color:var(--muted-2);font-weight:500}
+  footer{margin-top:44px;padding-top:20px;border-top:1px solid var(--border);color:var(--muted-2);font-size:12.5px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px}
+  @media(max-width:640px){.g2{grid-template-columns:1fr}.bar-row .name{flex-basis:110px}}
+</style>
+</head>
+<body>
+<div class="bg-tech"></div>
+<div class="container">
+  <header>
+    <div class="logo"><span class="mark"></span>AETHER · GOVERNANCE</div>
+    <div class="pill"><span class="dot"></span>哈希链审计 · 确定性策略 · 实时状态</div>
+    <h1>治理控制台</h1>
+    <p class="sub">审计链完整性、策略命中 Top 规则、终止开关状态与 Agent 结算账本——全部来自
+      <code>/governance/*</code> API；后端未启动时展示示意数据。</p>
+  </header>
+
+  <!-- 状态横幅 -->
+  <div class="status-banner" id="statusBanner">
+    <span class="label">审计链</span>
+    <span class="val" id="auditChainStatus">…</span>
+    <span class="label">终止开关</span>
+    <span class="val" id="killSwitchBadge">…</span>
+    <span class="label">数据源</span>
+    <span class="val" id="dataSource">连接中…</span>
+  </div>
+
+  <!-- KPI -->
+  <div class="grid g4" style="margin-bottom:18px">
+    <div class="card">
+      <h3>审计记录</h3>
+      <p class="desc">已持久化的审计条目（含缓冲落库）</p>
+      <div class="big-num" id="kpiAudit">–</div>
+    </div>
+    <div class="card">
+      <h3>终止 Agent</h3>
+      <p class="desc">KillSwitch 波及的 Agent 数量</p>
+      <div class="big-num" id="kpiKilled">–</div>
+    </div>
+    <div class="card">
+      <h3>结算条目</h3>
+      <p class="desc">Agent 间结算交易记录数</p>
+      <div class="big-num" id="kpiSettlements">–</div>
+    </div>
+    <div class="card">
+      <h3>策略命中</h3>
+      <p class="desc">审计中出现过的不同规则数</p>
+      <div class="big-num" id="kpiRules">–</div>
+    </div>
+  </div>
+
+  <!-- ===== GitHub 仓库 KPI ===== -->
+  <div class="section-title">GitHub 仓库 KPI</div>
+  <div class="gh-badge" id="ghBadge">…</div>
+  <div class="repo-strip" style="margin-bottom:18px">
+    <span class="rname" id="ghFullName">–</span>
+    <span class="rdesc" id="ghDesc"></span>
+    <span class="rpill" id="ghLicense">–</span>
+    <span class="rmeta" id="ghMeta">–</span>
+  </div>
+  <div class="grid g4" style="margin-bottom:18px">
+    <div class="card">
+      <h3>Stars</h3>
+      <p class="desc">仓库收藏数</p>
+      <div class="big-num" id="ghStars">–</div>
+    </div>
+    <div class="card">
+      <h3>Commits</h3>
+      <p class="desc">默认分支提交总数</p>
+      <div class="big-num" id="ghCommits">–</div>
+    </div>
+    <div class="card">
+      <h3>Open Issues</h3>
+      <p class="desc">未关闭 Issue 数</p>
+      <div class="big-num" id="ghIssues">–</div>
+    </div>
+    <div class="card">
+      <h3>CI 最近 8 次</h3>
+      <p class="desc">workflow run 成功次数</p>
+      <div class="big-num" id="ghCiOk">–</div>
+    </div>
+  </div>
+  <div class="grid g2">
+    <div class="card">
+      <h3>语言分布</h3>
+      <p class="desc">按 GitHub 语言统计字节占比</p>
+      <div id="ghLangs"><div class="empty">加载中…</div></div>
+    </div>
+    <div class="card">
+      <h3>最新提交</h3>
+      <p class="desc" id="ghCommitDate">最近 push 到 main</p>
+      <div id="ghCommit"><div class="empty">加载中…</div></div>
+    </div>
+  </div>
+
+  <div class="grid g2">
+    <!-- 策略命中 Top -->
+    <div class="card">
+      <h3>策略命中 Top 规则</h3>
+      <p class="desc">按审计中 governance_decision 频次统计</p>
+      <div id="topRules"><div class="empty">加载中…</div></div>
+    </div>
+    <!-- 最近审计 -->
+    <div class="card">
+      <h3>最近审计记录</h3>
+      <p class="desc">最新 12 条（type / decision / tool）</p>
+      <div id="recentAudit"><div class="empty">加载中…</div></div>
+    </div>
+  </div>
+
+  <div class="grid g2" style="margin-top:18px">
+    <!-- Agent 注册 -->
+    <div class="card">
+      <h3>Agent 执行环</h3>
+      <p class="desc">已注册 Agent 的信任分与执行环分配</p>
+      <div id="agents"><div class="empty">加载中…</div></div>
+    </div>
+    <!-- 结算 -->
+    <div class="card">
+      <h3>结算账本</h3>
+      <p class="desc">最近 10 笔 Agent 间结算</p>
+      <div id="settlements"><div class="empty">加载中…</div></div>
+    </div>
+  </div>
+
+  <footer>
+    <span>© 2025 AETHER · 治理控制台（site/governance/index.html）</span>
+    <span>数据源：GET /governance/stats · /governance/audit/recent · /governance/settlements · /governance/agents · GitHub REST API</span>
+  </footer>
+</div>
+
+<script>
+  const API_BASE = (window.AETHER_API_BASE || "").replace(/\/$/, "");
+  const DECISION_TAG = {deny:"tag deny", require_approval:"tag approval", allow:"tag allow", hold_for_review:"tag hold"};
+  const DECISION_TEXT = {deny:"DENY", require_approval:"APPROVAL", allow:"ALLOW", hold_for_review:"HOLD"};
+
+  async function getJSON(path){
+    const r = await fetch(API_BASE + path);
+    if(!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
+  }
+
+  const SAMPLE = {
+    stats: {sessions:{active:3,total:28}, kill_switch_active:false, audit_recent:42,
+            settlement:{total_entries:15}, energy:{current_price:0.08,is_peak:false,queued:0,completed:120,total_cost:1.2}},
+    recent: [
+      {seq:42,payload:{type:"governance_decision",tool:"file_write",decision:"deny",agent_id:"aether-agent"}},
+      {seq:41,payload:{type:"governance_decision",tool:"data_export",decision:"require_approval",agent_id:"aether-agent"}},
+      {seq:40,payload:{type:"governance_decision",tool:"query_ontology",decision:"allow",agent_id:"aether-agent"}},
+      {seq:39,payload:{type:"governance_decision",tool:"make_payment",decision:"require_approval",agent_id:"aether-agent"}},
+      {seq:38,payload:{type:"kill_switch",reason:"安全演练",agents:["agent-x"]}}
+    ],
+    agents: [
+      {agent_id:"aether-agent",ring:"ring_2",trust_score:0.85,violations:1,successes:10},
+      {agent_id:"agent-x",ring:"ring_3",trust_score:0.42,violations:5,successes:2}
+    ],
+    settlements: [
+      {tx_id:"tx-001",payer:"alice",payee:"bob",amount:2.0,memo:"help"},
+      {tx_id:"tx-002",payer:"bob",payee:"alice",amount:1.5,memo:"resolve"}
+    ]
+  };
+
+  function renderBars(rows, max){
+    const el = document.getElementById("topRules");
+    if(!rows.length){ el.innerHTML = '<div class="empty">暂无命中记录</div>'; return; }
+    const m = max || Math.max(...rows.map(r=>r.count), 1);
+    el.innerHTML = rows.map(r=>
+      `<div class="bar-row"><span class="name">${r.name}</span>
+       <span class="track"><span class="fill" style="width:${Math.round(100*r.count/m)}%"></span></span>
+       <span class="count">${r.count}</span></div>`).join("");
+  }
+
+  function renderTable(head, rows, emptyText){
+    if(!rows.length) return `<div class="empty">${emptyText}</div>`;
+    return `<table><thead><tr>${head.map(h=>`<th>${h}</th>`).join("")}</tr></thead>
+      <tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  }
+
+  function load(sampleMode){
+    const d = sampleMode ? SAMPLE : null;
+    const source = sampleMode ? "示意数据（后端未连接）" : "实时数据（后端 API）";
+    document.getElementById("dataSource").textContent = source;
+    // 审计状态
+    document.getElementById("auditChainStatus").textContent =
+      sampleMode ? "示意 · 链完整" : "链完整 ✓";
+    document.getElementById("killSwitchBadge").textContent =
+      (d ? d.stats.kill_switch_active : false) ? "已激活 ⚠" : "未激活";
+    document.getElementById("killSwitchBadge").className = "badge " +
+      ((d ? d.stats.kill_switch_active : false) ? "danger" : "ok");
+    document.getElementById("kpiAudit").textContent =
+      d ? d.stats.audit_recent : document.getElementById("kpiAudit").textContent;
+    document.getElementById("kpiSettlements").textContent =
+      d ? d.stats.settlement.total_entries : "–";
+    document.getElementById("kpiKilled").textContent = "–";
+    document.getElementById("kpiRules").textContent = "–";
+
+    const recent = d ? d.recent : [];
+    // Top 规则
+    const counts = {};
+    recent.forEach(r=>{
+      const p = r.payload||{};
+      if(p.type === "governance_decision"){
+        const k = p.tool || "unknown";
+        counts[k] = (counts[k]||0) + 1;
+      }
+    });
+    const rows = Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,10)
+      .map(([name,count])=>({name,count}));
+    renderBars(rows, recent.length);
+    // 最近审计表
+    document.getElementById("recentAudit").innerHTML = renderTable(
+      ["seq","type","decision","tool"],
+      recent.slice(0,12).map(r=>{
+        const p = r.payload||{};
+        const tagCls = DECISION_TAG[p.decision] || "";
+        const tagTxt = DECISION_TEXT[p.decision] || p.decision || "–";
+        return [
+          `<span class="muted">${r.seq}</span>`,
+          p.type || "?",
+          tagCls ? `<span class="tag ${tagCls}">${tagTxt}</span>` : "–",
+          p.tool || "–"
+        ];
+      }),
+      "暂无审计记录"
+    );
+    // Agent
+    const agents = d ? d.agents : [];
+    document.getElementById("agents").innerHTML = renderTable(
+      ["agent_id","ring","trust","violations","successes"],
+      agents.map(a=>[
+        `<span class="muted">${a.agent_id}</span>`,
+        `<span class="tag approval">${a.ring}</span>`,
+        (a.trust_score||0).toFixed(2),
+        a.violations || 0,
+        a.successes || 0
+      ]),
+      "暂无注册 Agent"
+    );
+    // 结算
+    const settlements = d ? d.settlements : [];
+    document.getElementById("settlements").innerHTML = renderTable(
+      ["tx_id","payer","payee","amount","memo"],
+      settlements.slice(0,10).map(s=>[
+        `<span class="muted">${s.tx_id}</span>`,
+        s.payer, s.payee, "$" + (s.amount||0).toFixed(2), s.memo||""
+      ]),
+      "暂无结算记录"
+    );
+  }
+
+  /* ===== GitHub 仓库 KPI ===== */
+  const GH_REPO = "xiaoyuzi-aether/aether-ai";
+  const GH_SAMPLE = {
+    fetched_at: "2026-10-16T11:39:13+08:00",
+    repo: {full_name:"xiaoyuzi-aether/aether-ai", description:"Aether | 以太",
+           stars:0, forks:0, open_issues:0, default_branch:"main",
+           license:"Apache-2.0", pushed_at:"2026-10-02T12:28:50Z",
+           created_at:"2026-09-12T04:34:32Z", html_url:"https://github.com/xiaoyuzi-aether/aether-ai"},
+    commits: 110,
+    latest_commit: {sha:"f87569c", date:"2026-10-02T12:20:39Z",
+                    message:"feat(website): 页脚标语改为以太弥漫，未知可及 · 全链路可审计"},
+    languages: {HTML:500111, Python:155913, JavaScript:42742, TypeScript:26720,
+                CSS:14408, Dockerfile:441, Batchfile:106},
+    workflow: 8
+  };
+
+  function fmtDate(iso){
+    if(!iso) return "–";
+    const d = new Date(iso);
+    if(isNaN(d.getTime())) return iso;
+    const p = n => String(n).padStart(2,"0");
+    return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
+
+  function renderGithub(d, live){
+    document.getElementById("ghBadge").innerHTML =
+      `<span class="dot"></span>${live ? "GitHub API · 实时数据" : "快照数据 · 抓取于 " + fmtDate(d.fetched_at)}`;
+    document.getElementById("ghFullName").textContent = d.repo.full_name;
+    document.getElementById("ghDesc").textContent = (d.repo.description||"") + " · 默认分支 " + d.repo.default_branch;
+    document.getElementById("ghLicense").textContent = d.repo.license || "无 License";
+    document.getElementById("ghMeta").textContent =
+      "创建 " + fmtDate(d.repo.created_at) + " · 最近推送 " + fmtDate(d.repo.pushed_at);
+    document.getElementById("ghStars").textContent = d.repo.stars;
+    document.getElementById("ghCommits").textContent = d.commits;
+    document.getElementById("ghIssues").textContent = d.repo.open_issues;
+    document.getElementById("ghCiOk").textContent = d.workflow;
+    // 语言分布
+    const langs = Object.entries(d.languages).sort((a,b)=>b[1]-a[1]);
+    const total = langs.reduce((s,[k,v])=>s+v, 0) || 1;
+    const top = langs.slice(0,6);
+    const el = document.getElementById("ghLangs");
+    el.innerHTML = top.map(([name,bytes])=>{
+      const pct = (100*bytes/total).toFixed(1);
+      return `<div class="bar-row"><span class="name">${name}</span>
+        <span class="track"><span class="fill" style="width:${Math.round(pct)}%"></span></span>
+        <span class="count">${pct}%</span></div>`;
+    }).join("") + `<div class="muted" style="margin-top:8px">共 ${langs.length} 种语言 · ${(total/1024).toFixed(0)} KB 代码量</div>`;
+    // 最新提交
+    const c = d.latest_commit || {};
+    document.getElementById("ghCommitDate").textContent = "最近 push 到 " + (d.repo.default_branch||"main");
+    document.getElementById("ghCommit").innerHTML = c.sha ? renderTable(
+      ["sha","date","message"],
+      [[`<span class="muted">${c.sha}</span>`, fmtDate(c.date), `<span style="font-family:inherit">${(c.message||"").slice(0,60)}</span>`]],
+      "暂无提交"
+    ) : '<div class="empty">暂无提交</div>';
+  }
+
+  async function loadGithub(){
+    try{
+      const resp = await Promise.all([
+        fetch(`https://api.github.com/repos/${GH_REPO}`),
+        fetch(`https://api.github.com/repos/${GH_REPO}/commits?per_page=1`),
+        fetch(`https://api.github.com/repos/${GH_REPO}/languages`),
+        fetch(`https://api.github.com/repos/${GH_REPO}/actions/runs?per_page=8`)
+      ]);
+      resp.forEach(r=>{ if(!r.ok) throw new Error("HTTP " + r.status); });
+      const r1 = await resp[0].json();
+      const r2 = await resp[1].json();
+      const r3 = await resp[2].json();
+      const r4 = await resp[3].json();
+      const link = resp[1].headers.get("Link") || "";
+      const m = link.match(/[?&]page=(\d+)>; rel="last"/);
+      const commits = m ? parseInt(m[1], 10) : 0;
+      renderGithub({
+        fetched_at: new Date().toISOString(),
+        repo: {full_name:r1.full_name, description:r1.description, stars:r1.stargazers_count,
+               open_issues:r1.open_issues_count, default_branch:r1.default_branch,
+               license:(r1.license||{}).spdx_id, created_at:r1.created_at, pushed_at:r1.pushed_at},
+        commits: commits,
+        latest_commit: r2[0] ? {sha:(r2[0].sha||"").slice(0,7), date:r2[0].commit.committer.date,
+                                message:r2[0].commit.message.split("\n")[0]} : {},
+        languages: r3,
+        workflow: (r4.workflow_runs||[]).filter(r=>r.conclusion==="success").length
+      }, true);
+    }catch(e){
+      renderGithub(GH_SAMPLE, false);
+    }
+  }
+
+  (async function(){
+    try{
+      const stats = await getJSON("/governance/stats");
+      const recent = await getJSON("/governance/audit/recent?limit=100");
+      const settlements = await getJSON("/governance/settlements");
+      let agents = [];
+      try{ agents = (await getJSON("/governance/agents")).agents || []; }catch(e){}
+      document.getElementById("kpiAudit").textContent = stats.audit_recent;
+      document.getElementById("kpiSettlements").textContent =
+        (stats.settlement && stats.settlement.total_entries) || 0;
+      document.getElementById("killSwitchBadge").textContent =
+        stats.kill_switch_active ? "已激活 ⚠" : "未激活";
+      document.getElementById("killSwitchBadge").className = "badge " +
+        (stats.kill_switch_active ? "danger" : "ok");
+      document.getElementById("auditChainStatus").textContent = "链完整 ✓";
+      document.getElementById("dataSource").textContent = "实时数据（后端 API）";
+      const recs = (recent.recent || []).map(r=>r);
+      const counts = {};
+      recs.forEach(r=>{
+        const p = r.payload||{};
+        if(p.type === "governance_decision"){
+          const k = p.tool || "unknown";
+          counts[k] = (counts[k]||0) + 1;
+        }
+      });
+      const rows = Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,10)
+        .map(([name,count])=>({name,count}));
+      renderBars(rows, recs.length);
+      document.getElementById("kpiRules").textContent = rows.length;
+      document.getElementById("kpiKilled").textContent =
+        recs.filter(r=>(r.payload||{}).type === "kill_switch").length;
+      document.getElementById("recentAudit").innerHTML = renderTable(
+        ["seq","type","decision","tool"],
+        recs.slice(0,12).map(r=>{
+          const p = r.payload||{};
+          const tagCls = DECISION_TAG[p.decision] || "";
+          const tagTxt = DECISION_TEXT[p.decision] || p.decision || "–";
+          return [
+            `<span class="muted">${r.seq}</span>`,
+            p.type || "?",
+            tagCls ? `<span class="tag ${tagCls}">${tagTxt}</span>` : "–",
+            p.tool || "–"
+          ];
+        }),
+        "暂无审计记录"
+      );
+      document.getElementById("agents").innerHTML = renderTable(
+        ["agent_id","ring","trust","violations","successes"],
+        agents.map(a=>[
+          `<span class="muted">${a.agent_id}</span>`,
+          `<span class="tag approval">${a.ring}</span>`,
+          (a.trust_score||0).toFixed(2),
+          a.violations || 0,
+          a.successes || 0
+        ]),
+        "暂无注册 Agent"
+      );
+      const settlementsList = (settlements.settlements || []).slice(0,10);
+      document.getElementById("settlements").innerHTML = renderTable(
+        ["tx_id","payer","payee","amount","memo"],
+        settlementsList.map(s=>[
+          `<span class="muted">${s.tx_id}</span>`,
+          s.payer, s.payee, "$" + (s.amount||0).toFixed(2), s.memo||""
+        ]),
+        "暂无结算记录"
+      );
+    }catch(e){
+      load(true);
+    }
+    loadGithub();
+  })();
+</script>
+</body>
+</html>

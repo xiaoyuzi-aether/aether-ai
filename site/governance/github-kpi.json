@@ -1,0 +1,87 @@
+{
+  "repo": {
+    "full_name": "xiaoyuzi-aether/aether-ai",
+    "description": "Aether | 以太",
+    "stars": 0,
+    "forks": 0,
+    "open_issues": 0,
+    "subscribers": 0,
+    "watchers": 0,
+    "default_branch": "main",
+    "language": "HTML",
+    "size_kb": 1018,
+    "created_at": "2026-09-12T04:34:32Z",
+    "pushed_at": "2026-10-02T12:28:50Z",
+    "license": "Apache-2.0",
+    "archived": false,
+    "html_url": "https://github.com/xiaoyuzi-aether/aether-ai",
+    "topics": []
+  },
+  "commits": 110,
+  "latest_commit": {
+    "sha": "f87569c",
+    "date": "2026-10-02T12:20:39Z",
+    "message": "feat(website): 页脚标语改为以太弥漫，未知可及 · 全链路可审计"
+  },
+  "languages": {
+    "HTML": 500111,
+    "Python": 155913,
+    "JavaScript": 42742,
+    "TypeScript": 26720,
+    "CSS": 14408,
+    "Dockerfile": 441,
+    "Batchfile": 106
+  },
+  "release": null,
+  "workflow": [
+    {
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "success",
+      "created": "2026-10-02T12:28:52Z"
+    },
+    {
+      "name": "Deploy Pages",
+      "status": "completed",
+      "conclusion": "success",
+      "created": "2026-10-02T12:28:52Z"
+    },
+    {
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "success",
+      "created": "2026-10-01T14:43:04Z"
+    },
+    {
+      "name": "Deploy Pages",
+      "status": "completed",
+      "conclusion": "success",
+      "created": "2026-10-01T14:43:04Z"
+    },
+    {
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "success",
+      "created": "2026-10-01T14:28:44Z"
+    },
+    {
+      "name": "Deploy Pages",
+      "status": "completed",
+      "conclusion": "success",
+      "created": "2026-10-01T14:28:44Z"
+    },
+    {
+      "name": "CI",
+      "status": "completed",
+      "conclusion": "success",
+      "created": "2026-10-01T14:14:10Z"
+    },
+    {
+      "name": "Deploy Pages",
+      "status": "completed",
+      "conclusion": "success",
+      "created": "2026-10-01T14:14:10Z"
+    }
+  ],
+  "fetched_at": "2026-10-16T11:39:13.678045+08:00"
+}
