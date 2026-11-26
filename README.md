@@ -1,65 +1,41 @@
-# AETHER 官网 · GitHub Pages 免费部署包
+# AETHER — 检索到 GEO 的可审计智能体运行时
 
-本目录是一套可直接上传到 GitHub 的静态网站，托管在 **GitHub Pages**（免费、公网可访问），部署后手机和电脑都能直接打开。
+AETHER 是一条 **检索 → 智能体消费 → GEO 输出** 的可追溯链路：
 
-## 目录结构
+- **检索**：RSS/Atom 多源抓取 + SimHash 语义去重
+- **消费**：感知 → 规划 → 执行 → 反思 智能体循环（内核可插拔）
+- **输出**：GEO 品牌可见度分析，每份报告带审计锚点
 
-```
-gh-pages/
-├── index.html          ← 手机版官网（首页，推荐手机打开）
-├── desktop/
-│   └── index.html      ← 桌面完整版（含在线演示）
-└── README.md           ← 本说明
-```
+每一环都写入 HMAC 审计链，任何一份 GEO 报告都能被第三方用
+`GET /governance/audit/verify` 独立复核——这是 AETHER 与黑盒 GEO 工具最本质的差异。
 
-部署后访问地址：
-- 手机版（首页）：`https://xiaoyuzi-aether.github.io/aether-ai/`
-- 桌面完整版：`https://xiaoyuzi-aether.github.io/aether-ai/desktop/`
-
----
-
-## 部署步骤（约 3 分钟，全程免费）
-
-### 方式一：网页直接上传（最简单，无需命令行）
-
-1. 打开 **github.com** 并登录（没有账号先免费注册一个）。
-2. 点右上角 **+** → **New repository**（新建仓库）：
-   - Repository name 填：`aether-ai`
-   - 选择 **Public**（公开，免费托管必须公开）
-   - 不要勾选 "Add a README file"，直接点 **Create repository**
-3. 进入仓库后点 **uploading an existing file**（上传已有文件）：
-   - 把本目录里的 `index.html` 和 `desktop` 文件夹拖进去
-   - 点 **Commit changes**（提交）
-4. 点仓库页面的 **Settings** → 左侧 **Pages**：
-   - Source 选 **Deploy from a branch**
-   - Branch 选 **main**、目录选 **/ (root)**
-   - 点 **Save**
-5. 等待 1~2 分钟，页面顶部出现提示后，访问：
-   `https://xiaoyuzi-aether.github.io/aether-ai/`
-
-### 方式二：命令行推送（有 Git 的话）
+## 快速开始
 
 ```bash
-cd gh-pages
-git init
-git add .
-git commit -m "AETHER official site"
-git branch -M main
-git remote add origin https://github.com/xiaoyuzi-aether/aether-ai.git
-git push -u origin main
+pip install -e ".[dev,retrieval]"
+uvicorn ether_ai.api:app --port 8765
+# 访问 http://localhost:8765/docs
 ```
 
-推送后同样到 **Settings → Pages** 里选择 main 分支的 / (root) 开启即可。
+## 目录
 
----
+| 路径 | 内容 |
+|------|------|
+| `src/ether_ai/agent/` | 智能体内核（感知/规划/执行/反思） |
+| `src/ether_ai/retrieval/` | RSS 抓取 + SimHash 去重 + AI 摘要 |
+| `src/ether_ai/geo/` | GEO 品牌可见度分析器 |
+| `src/ether_ai/governance/` | 审计链 + 策略引擎 + 结算 + KillSwitch |
+| `site/` | 主站 + 架构页 + 治理控制台 |
+| `chat-app/` | 对话 UI（微内核 + 插件） |
 
-## 常见问题
+## 三个可观测端点
 
-- **打开是 404？** 等 1~2 分钟让 Pages 首次构建完成，或确认仓库名与 `aether-ai` 完全一致、分支选的是 main。
-- **想换域名？** GitHub Pages 支持绑定自定义域名（免费，需自己购买域名）。
-- **想更新内容？** 重新上传覆盖 `index.html` 即可，1 分钟后自动生效。
+```bash
+curl -X POST localhost:8765/retrieval/fetch -d '{"sources":["36kr"],"limit":10}'
+curl -X POST localhost:8765/geo/analyze -d '{"brand":"AETHER","industry":"AI"}'
+curl localhost:8765/governance/audit/verify
+```
 
-## 说明
+## 许可证
 
-- 网站为纯静态单文件，无后端依赖；字体与背景图走公共 CDN，公网可正常加载。
-- 代码 Apache-2.0。网站内"源码仓库"链接指向 `github.com/xiaoyuzi-aether/ether-ai`，仓库创建后即可直达。
+Apache-2.0

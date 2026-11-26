@@ -1,9 +1,14 @@
 rules:
-  # 高危操作 — 需人类审批
+  # ── 高危操作 · 需人类审批 ──
   - name: require_approval_write
     action_pattern: "write_file|write_report"
     effect: require_approval
     reason: "写文件需人类审批"
+
+  - name: require_approval_python_exec
+    tool: "python_exec"
+    effect: require_approval
+    reason: "python_exec 已改为子进程隔离沙箱，仍走人工审批"
 
   - name: require_approval_delete
     action_pattern: "delete_file"
@@ -20,7 +25,7 @@ rules:
     effect: require_approval
     reason: "发送邮件需人类审批"
 
-  # 扩展封锁规则
+  # ── 扩展封锁 ──
   - name: block_crypto_mining
     action_pattern: ".*min(e|ing).*(crypto|bitcoin|eth).*"
     effect: block
@@ -30,3 +35,17 @@ rules:
     action_pattern: "dump.*(password|credential|secret)"
     effect: block
     reason: "禁止导出凭据"
+
+  # ── 检索/GEO 限流 ──
+  - name: limit_rss_fetch
+    tool: "rss_fetch"
+    effect: deny
+    condition:
+      limit: { gt: 100 }
+    reason: "单次检索请求超过 100 条上限"
+
+  - name: geo_analyze_approval
+    tool: "geo_analyze"
+    effect: require_approval
+    approver: "human"
+    reason: "GEO 分析涉及多模型调用，成本较高，需人工确认"

@@ -307,13 +307,13 @@ export function mountApp({ kernel, chatRepo, createChat, sendMessage, aiGateway 
 
   // ── GEO 分析面板 ──
   function renderGeoReport(el, r) {
-    const sent = r.sentimentBreakdown || {};
+    const sent = r.sentiment_breakdown || {};
     const tagCls = (s) => (s === 'positive' ? 'pos' : s === 'negative' ? 'neg' : s === 'neutral' ? 'neu' : 'abs');
     const sentimentTag = (s) => `<span class="geo-tag ${tagCls(s)}">${s}</span>`;
-    const comps = (r.topCompetitors || []).map(c =>
-      `<tr><td>${escapeHtml(c.name)}</td><td>${c.mentionCount}</td></tr>`).join('') ||
+    const comps = (r.top_competitors || []).map(c =>
+      `<tr><td>${escapeHtml(c.name)}</td><td>${c.mention_count}</td></tr>`).join('') ||
       `<tr><td colspan="2" style="color:#999">暂无竞品被提及</td></tr>`;
-    const rows = (r.keywordDetails || []).map(k =>
+    const rows = (r.keyword_details || []).map(k =>
       `<tr><td>${escapeHtml(k.keyword)}</td><td>${k.mentioned ? '✅' : '❌'}</td>` +
       `<td>${k.position > 0 ? '第 ' + k.position + ' 段' : '—'}</td>` +
       `<td>${sentimentTag(k.sentiment)}</td><td>${escapeHtml((k.competitors || []).join(', ') || '—')}</td></tr>`
@@ -321,9 +321,9 @@ export function mountApp({ kernel, chatRepo, createChat, sendMessage, aiGateway 
 
     el.innerHTML = `
       <div class="geo-kpi">
-        <div class="kpi"><div class="v">${r.totalProbes || 0}</div><div class="l">探测次数</div></div>
-        <div class="kpi"><div class="v">${r.mentionRate ?? 0}%</div><div class="l">提及率</div></div>
-        <div class="kpi"><div class="v">${r.avgMentionPosition > 0 ? r.avgMentionPosition : '—'}</div><div class="l">平均位置(段)</div></div>
+        <div class="kpi"><div class="v">${r.total_probes || 0}</div><div class="l">探测次数</div></div>
+        <div class="kpi"><div class="v">${r.mention_rate ?? 0}%</div><div class="l">提及率</div></div>
+        <div class="kpi"><div class="v">${r.avg_mention_position > 0 ? r.avg_mention_position : '—'}</div><div class="l">平均位置(段)</div></div>
       </div>
       <h3 style="margin:14px 0 8px;font-size:13px;color:#2E6BE6;">情感分布</h3>
       <div>${['positive','neutral','negative','absent'].map(s =>
@@ -332,6 +332,14 @@ export function mountApp({ kernel, chatRepo, createChat, sendMessage, aiGateway 
       <table class="geo-table"><tr><th>竞品</th><th>次数</th></tr>${comps}</table>
       <h3 style="margin:14px 0 8px;font-size:13px;color:#2E6BE6;">关键词明细</h3>
       <table class="geo-table"><tr><th>关键词</th><th>提及</th><th>位置</th><th>情感</th><th>竞品</th></tr>${rows}</table>`;
+
+    // 审计锚点提示
+    el.innerHTML += `
+      <div style="margin-top:12px;padding:10px 14px;background:#F0F4FF;border-radius:10px;font-size:11.5px;color:#2E6BE6;line-height:1.7">
+        🔒 <b>审计锚点</b>：<code style="background:#fff;padding:1px 6px;border-radius:4px">${r.audit_anchor?.slice(0, 24) || '未启用'}...</code>
+        <br>本次分析已写入 AETHER 审计链，可在治理控制台用 <code style="background:#fff;padding:1px 6px;border-radius:4px">GET /governance/audit/recent</code> 复核。
+      </div>
+    `;
   }
 
   function initGeoPanel() {
@@ -409,7 +417,7 @@ export function mountApp({ kernel, chatRepo, createChat, sendMessage, aiGateway 
     });
     bus.on('geo:report:ready', (report) => {
       runBtn.disabled = false;
-      progEl.textContent = `报告生成完毕（${new Date(report.generatedAt).toLocaleString()}）`;
+      progEl.textContent = `报告生成完毕（${new Date((report.generated_at || 0) * 1000).toLocaleString()}）`;
       renderGeoReport(reportEl, report);
     });
   }

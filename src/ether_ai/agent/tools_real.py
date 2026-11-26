@@ -1,17 +1,24 @@
-"""真实外部工具集 — 文件/HTTP/代码执行。
-
-这些工具替换 kernel.py 里的玩具工具，让 AgentKernel 能与真实环境交互。
-高危工具（write_file/web_fetch/python_exec）会被 PolicyDSL 标记为需审批。
-"""
+"""真实外部工具集 — 文件 / HTTP / 代码执行 / 检索 / GEO。"""
 from __future__ import annotations
 
-import ast
+import asyncio
 import os
 from pathlib import Path
 
 import httpx
 
 from ether_ai.agent.kernel import BaseTool
+
+
+def _run_async(coro):
+    """在同步工具上下文里跑 async，兼容已有 event loop。"""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coro)
+    import concurrent.futures
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(asyncio.run, coro).result()
 
 
 class FileReadTool(BaseTool):
@@ -21,8 +28,7 @@ class FileReadTool(BaseTool):
     def run(self, path: str = "", **kwargs) -> str:
         try:
             text = Path(path).read_text(encoding="utf-8")
-            preview = text[:500]
-            return f"读取 {path}（{len(text)} 字符）:\n{preview}"
+            return f"读取 {path}（{len(text)} 字符）:\n{text[:500]}"
         except Exception as e:
             return f"错误: 无法读取 {path}: {e}"
 
@@ -48,7 +54,9 @@ class FileListTool(BaseTool):
     def run(self, path: str = ".", **kwargs) -> str:
         try:
             entries = sorted(os.listdir(path or "."))
-            return f"{path or '.'} 下 {len(entries)} 项:\n" + "\n".join(f"  {e}" for e in entries[:30])
+            return f"{path or '.'} 下 {len(entries)} 项:\n" + "\n".join(
+                f"  {e}" for e in entries[:30]
+            )
         except Exception as e:
             return f"错误: {e}"
 
@@ -63,45 +71,66 @@ class WebFetchTool(BaseTool):
         try:
             with httpx.Client(timeout=10.0, follow_redirects=True) as client:
                 r = client.get(url)
-                body = r.text[:500]
-                return f"GET {url} → {r.status_code}（{len(r.text)} 字符）:\n{body}"
+                return f"GET {url} → {r.status_code}（{len(r.text)} 字符）:\n{r.text[:500]}"
         except Exception as e:
             return f"错误: 抓取失败: {e}"
 
 
 class PythonExecTool(BaseTool):
-    """沙箱执行 Python 表达式。仅允许字面量和内置函数。"""
+    """沙箱执行 Python 表达式 — 委托给 agent/sandbox.py 的子进程隔离实现。"""
     name = "python_exec"
-    description = "沙箱执行 Python 表达式。参数: expression（返回值）"
-
-    _ALLOWED_NODES = {
-        ast.Expression, ast.Constant,
-        ast.List, ast.Dict, ast.Tuple, ast.Set,
-        ast.BinOp, ast.UnaryOp, ast.BoolOp, ast.Compare,
-        ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Mod, ast.Pow,
-        ast.USub, ast.UAdd, ast.And, ast.Or, ast.Not,
-        ast.Eq, ast.NotEq, ast.Lt, ast.Gt,
-        ast.Call, ast.Name, ast.Load,
-    }
-    _ALLOWED_FUNCS = {"sum", "range", "min", "max", "len", "abs", "round", "sorted"}
+    description = "沙箱执行 Python 表达式。参数: expression"
 
     def run(self, expression: str = "", **kwargs) -> str:
-        import builtins
-        try:
-            tree = ast.parse(expression, mode="eval")
-            for node in ast.walk(tree):
-                if type(node) not in self._ALLOWED_NODES:
-                    return f"错误: 不允许的语法节点 {type(node).__name__}"
-                if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-                    if node.func.id not in self._ALLOWED_FUNCS:
-                        return f"错误: 不允许调用 {node.func.id}"
-            sandbox_globals = {
-                name: getattr(builtins, name) for name in self._ALLOWED_FUNCS
-            }
-            result = eval(compile(tree, "<sandbox>", "eval"), sandbox_globals, {})
-            return f"结果: {result!r}"
-        except Exception as e:
-            return f"错误: 执行失败: {e}"
+        from ether_ai.agent.sandbox import run_expression
+        return run_expression(expression)
+
+
+class RssFetchTool(BaseTool):
+    name = "rss_fetch"
+    description = "从 RSS/Atom 源抓取最新内容。参数: sources(list), limit(int)"
+
+    def run(self, sources: list[str] | None = None, limit: int = 10, **kwargs) -> str:
+        from ether_ai.retrieval import FetchOptions, RssFetcher
+
+        async def _go():
+            return await RssFetcher().fetch(
+                FetchOptions(sources=sources or [], limit=limit)
+            )
+
+        items = _run_async(_go())
+        lines = [f"- [{i.source}] {i.title} ({i.source_url})" for i in items[:limit]]
+        return f"抓取 {len(items)} 条:\n" + "\n".join(lines)
+
+
+class GeoAnalyzeTool(BaseTool):
+    name = "geo_analyze"
+    description = "对品牌做 GEO 可见度分析。参数: brand, industry, competitors(list)"
+
+    def run(self, brand: str = "", industry: str = "",
+            competitors: list[str] | None = None, **kwargs) -> str:
+        from ether_ai.config import build_llm_backend
+        from ether_ai.geo import GeoAnalyzer
+        from ether_ai.governance import GovernanceMiddleware
+
+        gov = GovernanceMiddleware()
+        backend = build_llm_backend()
+
+        async def _llm(prompt: str, model: str | None = None) -> str:
+            resp = await backend.generate(prompt)
+            return resp.text
+
+        analyzer = GeoAnalyzer(llm_call=_llm, audit=gov.audit)
+        report = _run_async(
+            analyzer.run(brand, industry, ["deepseek-chat"], competitors or [])
+        )
+        return (
+            f"GEO 报告 {report.report_id}: 提及率 {report.mention_rate}%, "
+            f"平均位置 {report.avg_mention_position}, "
+            f"状态 {report.status}, "
+            f"审计锚点 {report.audit_anchor[:16]}..., "
+            f"探测清单锚点 {report.probe_manifest_hash[:16]}..."
+        )
 
 
 REAL_TOOLS: dict[str, BaseTool] = {
@@ -110,4 +139,6 @@ REAL_TOOLS: dict[str, BaseTool] = {
     "file_list": FileListTool(),
     "web_fetch": WebFetchTool(),
     "python_exec": PythonExecTool(),
+    "rss_fetch": RssFetchTool(),
+    "geo_analyze": GeoAnalyzeTool(),
 }
